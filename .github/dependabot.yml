@@ -8,6 +8,12 @@ updates:
       prefix: "chore(deps)"
     reviewers:
       - "temple-slope"
+    ignore:
+      # Kept in line with engines.vscode, which stays low for Cursor compatibility.
+      - dependency-name: "@types/vscode"
+      # Kept on the Node major used by the release workflow.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
