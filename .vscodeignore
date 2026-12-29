@@ -2,6 +2,8 @@
 .vscode-test/**
 .claude/**
 src/**
+out/__tests__/**
+.github/**
 .gitignore
 tsconfig.json
 **/*.ts
