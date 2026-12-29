@@ -1,32 +1,103 @@
 name: Release
 
+# Publishes when the version in package.json on main has no matching v* tag yet.
+# Both registries use trusted publishing (OIDC), so no long-lived token is stored.
+# The registries trust this file by name: renaming it breaks publishing.
 on:
   push:
-    tags:
-      - "v*"
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 jobs:
-  release:
+  build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check whether this version is already released
+        id: version
+        run: |
+          version="$(jq -r .version package.json)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          tags="$(git ls-remote --tags origin "refs/tags/v$version")"
+          if [ -n "$tags" ]; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "v$version is already released" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Node.js
+        if: steps.version.outputs.release == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Package extension
+        if: steps.version.outputs.release == 'true'
+        run: |
+          npm ci
+          npx --yes @vscode/vsce@4.1.1 package -o extension.vsix
+
+      - name: Upload package
+        if: steps.version.outputs.release == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: extension.vsix
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: needs.build.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      # One registry failing must not stop the other. Re-run only the failed job.
+      fail-fast: false
+      matrix:
+        include:
+          - registry: VS Marketplace
+            command: npx --yes @vscode/vsce@4.1.1 publish --oidc --skip-duplicate --packagePath extension.vsix
+          - registry: Open VSX
+            command: npx --yes ovsx@1.5.0 publish --trusted-publishing --skip-duplicate --packagePath extension.vsix
+    name: Publish to ${{ matrix.registry }}
+    steps:
       - name: Setup Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: "20"
+          node-version: "22"
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Download package
+        uses: actions/download-artifact@v8
+        with:
+          name: extension
 
-      - name: Install vsce and ovsx
-        run: npm install -g @vscode/vsce ovsx
+      - name: Publish
+        run: ${{ matrix.command }}
 
-      - name: Package extension
-        run: vsce package
-
-      - name: Publish to VS Marketplace
-        run: vsce publish -p ${{ secrets.VSCE_PAT }}
-
-      - name: Publish to Open VSX
-        run: ovsx publish -p ${{ secrets.OVSX_PAT }}
+  tag:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Tag the released commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/v$VERSION" -f sha="$GITHUB_SHA"

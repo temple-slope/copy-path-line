@@ -11,7 +11,7 @@ updates:
     ignore:
       # Kept in line with engines.vscode, which stays low for Cursor compatibility.
       - dependency-name: "@types/vscode"
-      # Kept on the Node major used by the release workflow.
+      # Kept low on purpose: older editors allowed by engines.vscode run an older Node.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
 
