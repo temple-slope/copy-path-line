@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.3] - 2026-12-29
+
+### Changed
+- Internal: releases are now published automatically with trusted publishing, and tests and lint run on every pull request. No change to the extension's behavior.
+
+## [0.1.2] - 2026-05-25
+
+### Fixed
+- Lower `engines.vscode` to ^1.85.0 so the extension can be installed in Cursor.
+
 ## [0.1.1] - 2026-05-24
 
 ### Fixed
